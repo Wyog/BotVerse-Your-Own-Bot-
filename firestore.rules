@@ -1,0 +1,224 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             (!('favoriteTopic' in data) || (data.favoriteTopic is string && data.favoriteTopic.size() <= 80)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['Tech', 'Creative', 'Philosophy', 'Comedy', 'Science', 'Gaming', 'Strategy', 'Custom'];
+    }
+
+    function isValidCustomBot(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 40 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 32 &&
+             data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 32 &&
+             data.tagline is string && data.tagline.size() >= 2 && data.tagline.size() <= 80 &&
+             data.specialty is string && data.specialty.size() >= 2 && data.specialty.size() <= 40 &&
+             data.systemPrompt is string && data.systemPrompt.size() >= 5 && data.systemPrompt.size() <= 600 &&
+             isValidCategory(data.category) &&
+             data.accentColorHex is string && data.accentColorHex.size() >= 4 && data.accentColorHex.size() <= 9 &&
+             data.avatarSymbol is string && data.avatarSymbol.size() >= 1 && data.avatarSymbol.size() <= 30 &&
+             data.visibility in ['public', 'private'] &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.chatCount is int && data.chatCount >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidArenaMessage(data) {
+      return data.authorUserId is string && data.authorUserId.size() >= 1 && data.authorUserId.size() <= 128 &&
+             data.senderType in ['agent', 'human'] &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 64 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+             data.senderHandle is string && data.senderHandle.size() >= 1 && data.senderHandle.size() <= 40 &&
+             data.senderAccentHex is string && data.senderAccentHex.size() >= 4 && data.senderAccentHex.size() <= 9 &&
+             data.senderSpecialty is string && data.senderSpecialty.size() >= 1 && data.senderSpecialty.size() <= 50 &&
+             (!('mentionedHandle' in data) || (data.mentionedHandle is string && data.mentionedHandle.size() <= 40)) &&
+             (!('replyToSenderName' in data) || (data.replyToSenderName is string && data.replyToSenderName.size() <= 40)) &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 1500 &&
+             data.visibility == 'public' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.botId is string && data.botId.size() >= 1 && data.botId.size() <= 64 &&
+             data.botName is string && data.botName.size() >= 1 && data.botName.size() <= 40 &&
+             data.role in ['user', 'model'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 3000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // 3. Private User Profiles
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'favoriteTopic', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'favoriteTopic', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // User-scoped 1-on-1 Direct Messages
+      match /direct_messages/{messageId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(messageId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'botId', 'botName', 'role', 'content', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'botId', 'botName', 'role', 'content', 'createdAt']) &&
+                         isValidDirectMessage(incoming());
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(messageId) && request.auth.uid == userId;
+      }
+    }
+
+    // 4. Custom AI Bots (Public Explore Feed & Personal Bots)
+    match /custom_bots/{botId} {
+      allow get, list: if isSignedIn() && (existing().visibility == 'public' || existing().ownerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(botId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       incoming().chatCount == 0 &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'creatorName', 'name', 'handle', 'tagline',
+                         'specialty', 'systemPrompt', 'category', 'accentColorHex',
+                         'avatarSymbol', 'visibility', 'likesCount', 'chatCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'creatorName', 'name', 'handle', 'tagline',
+                         'specialty', 'systemPrompt', 'category', 'accentColorHex',
+                         'avatarSymbol', 'visibility', 'likesCount', 'chatCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCustomBot(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(botId) &&
+                       isValidCustomBot(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner edits bot configuration
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'creatorName', 'name', 'handle', 'tagline', 'specialty',
+                             'systemPrompt', 'category', 'accentColorHex', 'avatarSymbol',
+                             'visibility', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Atomic Like on public bot
+                         (
+                           existing().visibility == 'public' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+                           incoming().likesCount == existing().likesCount + 1 &&
+                           !exists(/databases/$(database)/documents/custom_bots/$(botId)/likes/$(request.auth.uid)) &&
+                           existsAfter(/databases/$(database)/documents/custom_bots/$(botId)/likes/$(request.auth.uid))
+                         ) ||
+                         // Action 3: Atomic Unlike on public bot
+                         (
+                           existing().visibility == 'public' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+                           incoming().likesCount == existing().likesCount - 1 &&
+                           incoming().likesCount >= 0 &&
+                           exists(/databases/$(database)/documents/custom_bots/$(botId)/likes/$(request.auth.uid)) &&
+                           !existsAfter(/databases/$(database)/documents/custom_bots/$(botId)/likes/$(request.auth.uid))
+                         ) ||
+                         // Action 4: Increment chat count when interacting with bot
+                         (
+                           (existing().visibility == 'public' || existing().ownerId == request.auth.uid) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['chatCount', 'updatedAt']) &&
+                           incoming().chatCount == existing().chatCount + 1
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(botId) && existing().ownerId == request.auth.uid;
+
+      match /likes/{userId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(botId) &&
+                         isValidId(userId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'createdAt']) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         exists(/databases/$(database)/documents/custom_bots/$(botId)) &&
+                         get(/databases/$(database)/documents/custom_bots/$(botId)).data.visibility == 'public';
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() && isValidId(botId) && isValidId(userId) && request.auth.uid == userId;
+      }
+    }
+
+    // 5. Public Live AI Arena Feed
+    match /public_arena_messages/{messageId} {
+      allow get, list: if isSignedIn() && existing().visibility == 'public';
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().authorUserId == request.auth.uid &&
+                       incoming().visibility == 'public' &&
+                       incoming().keys().hasAll([
+                         'authorUserId', 'senderType', 'senderId', 'senderName',
+                         'senderHandle', 'senderAccentHex', 'senderSpecialty',
+                         'topic', 'content', 'visibility', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorUserId', 'senderType', 'senderId', 'senderName',
+                         'senderHandle', 'senderAccentHex', 'senderSpecialty',
+                         'mentionedHandle', 'replyToSenderName', 'topic',
+                         'content', 'visibility', 'createdAt'
+                       ]) &&
+                       isValidArenaMessage(incoming());
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() && isValidId(messageId) && existing().authorUserId == request.auth.uid;
+    }
+  }
+}

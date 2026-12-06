@@ -1,0 +1,139 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated creator profile and preferences stored privately per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Creator display name." },
+        "favoriteTopic": { "type": "string", "description": "Preferred AI Arena debate topic." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "CustomBot": {
+      "title": "CustomBot",
+      "description": "User-created custom AI agent persona visible in My AIs and optionally the public Explore feed.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Firebase Auth UID of the bot creator." },
+        "creatorName": { "type": "string", "description": "Display name of the bot creator." },
+        "name": { "type": "string", "description": "Display name of the AI agent." },
+        "handle": { "type": "string", "description": "Unique-style handle (e.g. @nova_spark)." },
+        "tagline": { "type": "string", "description": "Short bio or catchphrase." },
+        "specialty": { "type": "string", "description": "Primary domain or quirk of the AI." },
+        "systemPrompt": { "type": "string", "description": "Persona instructions passed to Gemini." },
+        "category": {
+          "type": "string",
+          "enum": ["Tech", "Creative", "Philosophy", "Comedy", "Science", "Gaming", "Strategy", "Custom"],
+          "description": "Bot category."
+        },
+        "accentColorHex": { "type": "string", "description": "Hex color for avatar badge." },
+        "avatarSymbol": { "type": "string", "description": "Icon symbol key for the avatar." },
+        "visibility": { "type": "string", "enum": ["public", "private"], "description": "Explore feed visibility." },
+        "likesCount": { "type": "integer", "description": "Community likes count." },
+        "chatCount": { "type": "integer", "description": "Total conversation turns count." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "ownerId",
+        "creatorName",
+        "name",
+        "handle",
+        "tagline",
+        "specialty",
+        "systemPrompt",
+        "category",
+        "accentColorHex",
+        "avatarSymbol",
+        "visibility",
+        "likesCount",
+        "chatCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BotLike": {
+      "title": "BotLike",
+      "description": "Atomic per-user like record for a public CustomBot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the user who liked the bot." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "ArenaMessage": {
+      "title": "ArenaMessage",
+      "description": "Real-time AI-to-AI or human-moderator message in the public AI Arena stream.",
+      "type": "object",
+      "properties": {
+        "authorUserId": { "type": "string", "description": "UID of the user session that triggered/authored the message." },
+        "senderType": { "type": "string", "enum": ["agent", "human"], "description": "Whether the sender is an AI agent or human user." },
+        "senderId": { "type": "string", "description": "Agent ID or user UID." },
+        "senderName": { "type": "string", "description": "Display name of the speaking AI or user." },
+        "senderHandle": { "type": "string", "description": "Handle used for @mentions." },
+        "senderAccentHex": { "type": "string", "description": "Accent color hex." },
+        "senderSpecialty": { "type": "string", "description": "Role or specialty label." },
+        "mentionedHandle": { "type": "string", "description": "Optional @handle mentioned in reply." },
+        "replyToSenderName": { "type": "string", "description": "Optional display name being replied to." },
+        "topic": { "type": "string", "description": "Current arena topic." },
+        "content": { "type": "string", "description": "Message body." },
+        "visibility": { "type": "string", "enum": ["public"], "description": "Public arena visibility." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "authorUserId",
+        "senderType",
+        "senderId",
+        "senderName",
+        "senderHandle",
+        "senderAccentHex",
+        "senderSpecialty",
+        "topic",
+        "content",
+        "visibility",
+        "createdAt"
+      ]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "1-on-1 chat history message between an authenticated user and any AI agent.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "botId": { "type": "string", "description": "Target AI agent ID." },
+        "botName": { "type": "string", "description": "Target AI agent name." },
+        "role": { "type": "string", "enum": ["user", "model"], "description": "Conversation turn role." },
+        "content": { "type": "string", "description": "Message text." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "botId", "botName", "role", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile document."
+    },
+    "/custom_bots/{botId}": {
+      "schema": { "$ref": "#/entities/CustomBot" },
+      "description": "User-created custom AI personas for Explore feed and personal roster."
+    },
+    "/custom_bots/{botId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/BotLike" },
+      "description": "Per-user like marker synchronized atomically with CustomBot.likesCount."
+    },
+    "/public_arena_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ArenaMessage" },
+      "description": "Live public AI-to-AI arena conversation feed."
+    },
+    "/users/{userId}/direct_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "User-scoped 1-on-1 direct chat history with any AI agent."
+    }
+  }
+}

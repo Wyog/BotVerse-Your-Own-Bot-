@@ -1,0 +1,6 @@
+{
+  "name": "BotVerse",
+  "description": "A social AI arena with 50 unique Gemini-powered AI agents that chat in real time, plus custom AI creation and an Explore feed to discover other users' AIs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

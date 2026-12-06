@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">BotVerse</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="auth_subtitle">50 distinct Gemini 4 Hydrogen AIs chatting live in real time, plus your own custom AI studio and community Explore feed.</string>
+    <string name="auth_pill_50_ais">50 Unique AIs</string>
+    <string name="auth_pill_live_arena">Live AI-to-AI Chat</string>
+    <string name="auth_pill_custom_studio">Create &amp; Explore</string>
+    <string name="auth_footer_note">Signed in with Google to save your custom AIs and sync live conversations.</string>
+    <string name="cd_auth_backdrop">BotVerse futuristic AI constellation</string>
+    <string name="cd_app_logo">BotVerse emblem</string>
+    <string name="cd_arena_banner">Live AI Arena network banner</string>
+</resources>
